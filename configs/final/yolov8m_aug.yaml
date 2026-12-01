@@ -1,0 +1,32 @@
+step: final
+name: yolov8m_aug
+trainer: yolo
+base: configs/yolov8m_seg_aug.yaml
+data: fabrid-final
+model: yolov8m
+weights: yolov8m-seg.pt
+seed: 0
+imgsz: 640
+batch: 16
+epochs: 100
+patience: 20
+workers: 4
+device: 0
+hours_limit: 10.5
+train_args:
+  degrees: 15
+  scale: 0.5
+  hsv_v: 0.6
+  hsv_s: 0.8
+  flipud: 0.5
+  copy_paste: 0.5
+predict:
+  imgsz: 640
+  conf: 0.001
+  iou: 0.7
+  max_det: 100
+  retina_masks: true
+iou: 0.5
+tolerance_px: 2
+cldice_tol_px: 1
+publish: true

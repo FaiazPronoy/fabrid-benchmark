@@ -107,3 +107,4 @@ B is reported with the same interval and the same wording.
 - This pilot does not touch the locked FabriD test and is not the paper's main result.
 
 ## Notes
+- 2026-12-02: the main experiment on the merged dataset is specified in `protocol/main.md`.

@@ -38,3 +38,10 @@ pilot_old,cpu,python -m fabrid.pilotarm --config configs/pilot/old.yaml,fabrid-n
 pilot_new,gpu,python -m fabrid.pilotarm --config configs/pilot/new.yaml,fabrid-new
 pilot_merged,gpu,python -m fabrid.pilotarm --config configs/pilot/merged.yaml,fabrid-new fabrid-v9
 pilot_evaluate,cpu,python -m fabrid.pilotscore --config configs/pilot/evaluate.yaml,pilot_old pilot_new pilot_merged
+final_yolov8m,gpu,python -m fabrid.finalarm --config configs/final/yolov8m.yaml,fabrid-final
+final_yolov8m_aug,gpu,python -m fabrid.finalarm --config configs/final/yolov8m_aug.yaml,fabrid-final
+final_yolo11m,gpu,python -m fabrid.finalarm --config configs/final/yolo11m.yaml,fabrid-final
+final_maskrcnn_r50,gpu,python -m fabrid.finalarm --config configs/final/maskrcnn_r50.yaml,fabrid-final
+final_maskrcnn_r50_aug,gpu,python -m fabrid.finalarm --config configs/final/maskrcnn_r50_aug.yaml,fabrid-final
+final_fabrimssa_net,gpu,python -m fabrid.finalarm --config configs/final/fabrimssa_net.yaml,fabrid-final
+final_evaluate,cpu,python -m fabrid.finalscore --config configs/final/evaluate.yaml,fabrid-final final_yolov8m final_yolov8m_aug final_yolo11m final_maskrcnn_r50 final_maskrcnn_r50_aug final_fabrimssa_net

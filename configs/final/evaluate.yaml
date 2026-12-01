@@ -1,0 +1,23 @@
+step: final
+name: evaluation
+data: fabrid-final
+roots: [/kaggle/working/fabrid-benchmark, /kaggle/working/runs, /kaggle/input]
+arms: [yolov8m, yolov8m_aug, yolo11m, maskrcnn_r50, maskrcnn_r50_aug, fabrimssa_net]
+baselines: [yolov8m, yolov8m_aug, yolo11m, maskrcnn_r50, maskrcnn_r50_aug]
+candidate: fabrimssa_net
+comparisons:
+  - name: yolov8m_aug
+    baseline: yolov8m
+    candidate: yolov8m_aug
+  - name: maskrcnn_r50_aug
+    baseline: maskrcnn_r50
+    candidate: maskrcnn_r50_aug
+  - name: yolo11m
+    baseline: yolov8m
+    candidate: yolo11m
+iou: 0.5
+tolerance_px: 2
+cldice_tol_px: 1
+resamples: 2000
+seed: 0
+publish: true

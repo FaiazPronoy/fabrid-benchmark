@@ -1,0 +1,25 @@
+step: final
+name: yolo11m
+trainer: yolo
+base: configs/yolo11m_seg.yaml
+data: fabrid-final
+model: yolo11m
+weights: yolo11m-seg.pt
+seed: 0
+imgsz: 640
+batch: 16
+epochs: 100
+patience: 20
+workers: 4
+device: 0
+hours_limit: 10.5
+predict:
+  imgsz: 640
+  conf: 0.001
+  iou: 0.7
+  max_det: 100
+  retina_masks: true
+iou: 0.5
+tolerance_px: 2
+cldice_tol_px: 1
+publish: true
