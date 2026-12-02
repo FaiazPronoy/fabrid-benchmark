@@ -1,0 +1,60 @@
+{
+  "overfit": {
+    "images": [
+      "Hole-123-_jpg.rf.d976370a73ae5211a77f218826729693.jpg",
+      "Hole-124-_jpg.rf.a288d572d403f0144aefebf1ddfc6c42.jpg",
+      "Hole-151-_jpg.rf.a989d037d7dbdcf65a6b2b4740b8c3aa.jpg",
+      "Hole-152-_jpg.rf.60ecc53075b3019deb07aac58d066fc7.jpg",
+      "Hole-153-_jpg.rf.fcfdc885fafc6a5f737b00f38709579c.jpg",
+      "Hole-154-_jpg.rf.8533ab37045f59825dd9f980bbdb130a.jpg",
+      "Hole-155-_JPG.rf.3897f515f9811ded54ec115dbbd7f8e5.jpg",
+      "Hole-156-_JPG.rf.f8caf6f2b4aa15ea5d67fb6d2f43efb0.jpg"
+    ],
+    "iterations": 150,
+    "start_loss": 7.549501419067383,
+    "end_loss_mean_last_10": 0.1543597862124443,
+    "ratio": 0.020446355016582398,
+    "limit": 0.5,
+    "losses_every_10": [
+      7.549501419067383,
+      1.3753902912139893,
+      0.9494484066963196,
+      0.7609909176826477,
+      0.5290780663490295,
+      0.4168969988822937,
+      0.3345087170600891,
+      0.26433584094047546,
+      0.22008563578128815,
+      0.23273460566997528,
+      0.1998828798532486,
+      0.16170093417167664,
+      0.15703660249710083,
+      0.1486492156982422,
+      0.15289796888828278
+    ],
+    "passed": true
+  },
+  "empty_image": {
+    "images": [
+      "Hole-123-_jpg.rf.d976370a73ae5211a77f218826729693.jpg",
+      "Copy-of-F001_clean_Far-Custom-_JPG.rf.8e9b798052e91ba6a05311e069c8512b.jpg"
+    ],
+    "empty_shapes": {
+      "boxes": [
+        0,
+        4
+      ],
+      "labels": [
+        0
+      ],
+      "masks": [
+        0,
+        960,
+        1280
+      ]
+    },
+    "loss": 6.575537204742432,
+    "passed": true
+  },
+  "passed": true
+}
