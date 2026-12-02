@@ -1,0 +1,42 @@
+{
+  "arm": "yolov8m",
+  "model": "yolov8m",
+  "seed": 0,
+  "split": "valid",
+  "manifest_sha256": "34edca26ded92120519299a03e224ca1478ea80254bf21083065bc0312635b86",
+  "weights": "/kaggle/working/runs/final/yolov8m/train/weights/best.pt",
+  "weights_sha256": "ac167d300de8217ac12903cef1a6f591605925a4781bb2863a14bfc793fc79ab",
+  "selection": "Ultralytics best.pt, first epoch with the highest fitness on the valid part",
+  "best_epoch": 90,
+  "epochs_run": 100,
+  "n_train_images": 2114,
+  "n_valid_images": 474,
+  "n_valid_predictions": 21905,
+  "gt_instances": {
+    "needle mark": 90,
+    "hole": 140,
+    "missing yarn": 153,
+    "stain": 108
+  },
+  "gt_without_pixels": 0,
+  "mask_ap50": {
+    "mean": 0.251707,
+    "per_class": {
+      "needle mark": 0.330277,
+      "hole": 0.268683,
+      "missing yarn": 0.155202,
+      "stain": 0.252667
+    }
+  },
+  "box_ap50": {
+    "mean": 0.271214,
+    "per_class": {
+      "needle mark": 0.391036,
+      "hole": 0.217043,
+      "missing yarn": 0.201091,
+      "stain": 0.275688
+    }
+  },
+  "test_predictions_sha256": "8ebd15365f41cb2d4441e3af4236d60d4bf27c99bc8ac682cf4bc69074a420b2",
+  "note": "every score here is of the valid part; test predictions are stored, not scored"
+}
