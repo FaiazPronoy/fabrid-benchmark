@@ -1,0 +1,75 @@
+config:
+  step: final
+  name: maskrcnn_r50_aug
+  trainer: augment
+  base: configs/maskrcnn_r50_aug.yaml
+  data: fabrid-final
+  model: maskrcnn_r50_aug
+  seed: 0
+  imgsz: 640
+  batch: 4
+  epochs: 40
+  warmup_epochs: 2
+  lr: 0.0001
+  weight_decay: 0.0001
+  amp: true
+  hflip: 0.5
+  vflip: 0.5
+  mask_threshold: 0.5
+  workers: 2
+  device: cuda
+  hours_limit: 10.5
+  sanity:
+    images: 8
+    iterations: 150
+    ratio: 0.5
+  remedies:
+    aug: true
+    paste: false
+  min_pixels: 4
+  aug:
+    jitter:
+    - 0.6
+    - 1.4
+    hue: 0.05
+    scale:
+    - 0.6
+    - 1.4
+    rotation: 15
+  paste:
+    probability: 0.5
+    count:
+    - 1
+    - 3
+    scale:
+    - 0.75
+    - 1.25
+    flip: 0.5
+    sigma: 1.5
+    margin: 5
+  predict:
+    box_score_thresh: 0.001
+    box_detections_per_img: 100
+  iou: 0.5
+  tolerance_px: 2
+  cldice_tol_px: 1
+  publish: true
+git_commit: 7260c410a4a22673fbf11e115ed38fc0d9e3262f
+git_dirty: false
+versions:
+  python: 3.13.16
+  fabrid: 0.1.0
+  numpy: 2.1.3
+  pillow: 13.0.0
+  pyyaml: 6.0.3
+  torch: 2.11.0+cu130
+  torchvision: 0.26.0+cu130
+  ultralytics: 8.4.224
+  opencv-python: 4.14.0.94
+  pycocotools: 2.0.11
+  scipy: 1.16.3
+  scikit-image: 0.25.2
+  timm: 1.0.30
+  transformers: 5.20.2
+  albumentations: 2.0.8
+started: '2026-12-01T22:22:10+00:00'
