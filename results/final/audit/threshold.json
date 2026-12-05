@@ -1,0 +1,11 @@
+{
+  "threshold": 0.5955021381378174,
+  "percentile": 5,
+  "pair_seconds": 3,
+  "pairs": 272,
+  "pair_similarity_min": 0.2556014657020569,
+  "pair_similarity_median": 0.8039162158966064,
+  "pair_similarity_max": 0.9668100476264954,
+  "pool": "old images of FabriD-final, all three parts, by the time stamp in the file name",
+  "pool_images": 2088
+}
