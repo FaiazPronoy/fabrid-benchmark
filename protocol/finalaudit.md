@@ -76,3 +76,11 @@ its verdict are not changed by the list.
 - One embedding model; two images of the same fabric seen from far apart may score below T.
 
 ## Notes
+- 2026-12-06, before `final_evaluate`: T is 0.5955 and all 63 test groups reach it, so the
+  threshold separates nothing here, as in the earlier similarity audit. A team member who
+  photographed the new fabrics checked the best pair of every test group on the test contact
+  sheets (pairs 1 to 63), and pair 64 for `new046`, whose best pair showed a different fabric while
+  pair 64 showed the same fabric as `new043`. 30 test groups (9 new, 21 old) holding 201 of the 493
+  test images were confirmed as the same fabric as a train group, in most cases photographed from
+  another angle or in other light. They are listed in `configs/final/linked.yaml`, so the
+  sensitivity analysis of protocol/main.md scores 292 test images in 33 groups.
