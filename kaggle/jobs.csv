@@ -45,3 +45,9 @@ final_maskrcnn_r50,gpu,python -m fabrid.finalarm --config configs/final/maskrcnn
 final_maskrcnn_r50_aug,gpu,python -m fabrid.finalarm --config configs/final/maskrcnn_r50_aug.yaml,fabrid-final
 final_fabrimssa_net,gpu,python -m fabrid.finalarm --config configs/final/fabrimssa_net.yaml,fabrid-final
 final_evaluate,cpu,python -m fabrid.finalscore --config configs/final/evaluate.yaml,fabrid-final final_yolov8m final_yolov8m_aug final_yolo11m final_maskrcnn_r50 final_maskrcnn_r50_aug final_fabrimssa_net
+final_audit,cpu,python -m fabrid.finalaudit --config configs/final/audit.yaml,fabrid-final
+final_seed_candidate_1,gpu,python -m fabrid.seeds --config configs/final/seeds/candidate_1.yaml,fabrid-final
+final_seed_candidate_2,gpu,python -m fabrid.seeds --config configs/final/seeds/candidate_2.yaml,fabrid-final
+final_seed_reference_1,gpu,python -m fabrid.seeds --config configs/final/seeds/reference_1.yaml,fabrid-final
+final_seed_reference_2,gpu,python -m fabrid.seeds --config configs/final/seeds/reference_2.yaml,fabrid-final
+final_seeds_evaluate,cpu,python -m fabrid.seedscore --config configs/final/seeds_evaluate.yaml,fabrid-final fabrid-final-preds fabrid-final-seed-preds

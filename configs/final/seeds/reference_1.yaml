@@ -1,0 +1,7 @@
+step: final/seeds
+role: reference
+seed: 1
+candidate: fabrimssa_net
+evaluation: results/final/evaluation/metrics.json
+configs: configs/final
+publish: true

@@ -18,6 +18,11 @@ comparisons:
 iou: 0.5
 tolerance_px: 2
 cldice_tol_px: 1
+linked: configs/final/linked.yaml
+audit: results/final/audit/group_links.csv
+false_alarm_scores: [0.3, 0.5, 0.7]
+size_side: 640
+size_limits: [32, 96]
 resamples: 2000
 seed: 0
 publish: true

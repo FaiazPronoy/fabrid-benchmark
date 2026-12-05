@@ -1,0 +1,73 @@
+{
+  "arm": "fabrimssa_net",
+  "model": "hybrid_anchors_mssa_aux",
+  "seed": 0,
+  "split": "valid",
+  "manifest_sha256": "34edca26ded92120519299a03e224ca1478ea80254bf21083065bc0312635b86",
+  "weights": "/kaggle/working/runs/final/fabrimssa_net/checkpoints/best.pth",
+  "weights_sha256": "5b79c3091d0d23ce3dff3be8519bc45a619ff131b29717578797a69adca1c982",
+  "selection": "first epoch with the highest pycocotools mask AP50 on the valid part",
+  "best_epoch": 16,
+  "epochs_run": 40,
+  "selection_value": 0.2792311549075764,
+  "instances": {
+    "train": {
+      "images": 2114,
+      "kept": 2414,
+      "dropped_under_1px": 0
+    },
+    "valid": {
+      "images": 474,
+      "kept": 491,
+      "dropped_under_1px": 0
+    }
+  },
+  "components": {
+    "anchors": true,
+    "mssa": true,
+    "aux": true,
+    "preprocess": false
+  },
+  "parameters": {
+    "total": 45911927,
+    "trainable": 45689527,
+    "inference": 45468465,
+    "parts": {
+      "backbone_fpn": 26799296,
+      "mssa": 1514504,
+      "rpn": 609355,
+      "roi_heads": 16545310,
+      "aux": 443462
+    }
+  },
+  "n_train_images": 2114,
+  "n_valid_images": 474,
+  "n_valid_predictions": 43861,
+  "gt_instances": {
+    "needle mark": 90,
+    "hole": 140,
+    "missing yarn": 153,
+    "stain": 108
+  },
+  "gt_without_pixels": 0,
+  "mask_ap50": {
+    "mean": 0.282451,
+    "per_class": {
+      "needle mark": 0.281562,
+      "hole": 0.350778,
+      "missing yarn": 0.1676,
+      "stain": 0.329863
+    }
+  },
+  "box_ap50": {
+    "mean": 0.319135,
+    "per_class": {
+      "needle mark": 0.320909,
+      "hole": 0.357778,
+      "missing yarn": 0.24517,
+      "stain": 0.352682
+    }
+  },
+  "test_predictions_sha256": "71798b830711f9aefe311650b960aa4ad058be6f8cbe9a7d1b8fe550d36d909d",
+  "note": "every score here is of the valid part; test predictions are stored, not scored"
+}

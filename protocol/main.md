@@ -167,3 +167,36 @@ dataset that holds the same files (README.md, item 8), and checks them against t
 - One seed per arm.
 
 ## Notes
+- 2026-12-02, before `final_evaluate` has run and before any test score exists: leakage audit and
+  sensitivity analysis. The audit of `protocol/finalaudit.md` (job `final_audit`) checks whether a
+  test or valid image has a near identical view of the same fabric in the train part. Test groups
+  that a person confirms as linked are listed in `configs/final/linked.yaml`. `final_evaluate`
+  then also reports, labelled as a sensitivity analysis, the per arm test mask AP50 and the primary
+  comparison with every linked group removed: on the same 2000 resamples, with the images of linked
+  groups given weight 0, and without a verdict. If the list is empty, it says so. The single
+  endpoint, the reference baseline, the rule and its verdict are computed on the full test part as
+  above and are not changed by the list. The results go into `metrics.json` (`sensitivity`) and
+  `summary.md`.
+- 2026-12-02, before `final_evaluate` has run and before any test score exists: two secondary
+  metrics, descriptive and without a verdict, each per arm with a 95 percent interval on the same
+  2000 group resamples.
+  - Clean false alarm rate: among the clean test images (empty label file), the share with at
+    least one predicted detection of score 0.5 or more, of any class; also at score 0.3 and 0.7.
+    A resample weights each clean image by how often its group was drawn. Written to
+    `false_alarm.csv`.
+  - Mask AP50 by object size: each ground truth instance gets the pixel area of its rasterized mask
+    times (640 / long side of its image) squared, and each prediction the same for its decoded
+    mask. Buckets follow the pycocotools area ranges, with both ends included as pycocotools does:
+    small 0 to 32 squared, medium 32 squared to 96 squared, large 96 squared and up, so an area of
+    exactly 32 squared or 96 squared falls in two buckets. Predictions are matched as for the
+    single endpoint, on all instances, and the match is checked against it. Within a bucket, as
+    pycocotools does for an area range, ground truth outside the bucket is ignored, a prediction
+    matched to such an instance is left out, and an unmatched prediction counts as a false positive
+    only if its own area is in the bucket. Unlike pycocotools, predictions are not matched again
+    per bucket. AP50 per class as for the single endpoint, then the mean over classes with ground
+    truth in the bucket. The ground truth instance count per bucket is reported. Written to
+    `size.csv`.
+  Both get a short table in `summary.md`. The single endpoint, the rule, the refusals and the hash
+  checks are unchanged.
+- 2026-12-02: seed repeats of the primary comparison are specified in `protocol/seeds.md`. They
+  start only after `final_evaluate` and never replace its verdict.

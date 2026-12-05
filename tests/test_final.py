@@ -1,5 +1,6 @@
 import csv
 import json
+import shutil
 from pathlib import Path
 from types import SimpleNamespace
 
@@ -8,82 +9,30 @@ import pytest
 import yaml
 
 from conftest import write_image
-from fabrid import evaluate, final, finalarm, finalscore, labels, pilotarm, sessions
+from fabrid import evaluate, final, finalarm, finalmetrics, finalscore, labels, pilotarm, sessions
 from fabrid.labels import CLASSES
-
-CONFIGS = Path(__file__).resolve().parents[1] / "configs"
-NAMES = ["hole", "missing yarn", "needle mark", "stain"]
-ARMS = ("yolov8m", "yolov8m_aug", "yolo11m", "maskrcnn_r50", "maskrcnn_r50_aug", "fabrimssa_net")
-SIZES = {"train": 12, "valid": 12, "test": 18}
-SCORING = {"iou": 0.5, "tolerance_px": 2, "cldice_tol_px": 1}
-SHAPES = ("0.1 0.1 0.4 0.1 0.4 0.4 0.1 0.4", "0.6 0.6 0.9 0.6 0.9 0.9 0.6 0.9")
-
-
-def load_yaml(name: str) -> dict:
-    return yaml.safe_load((CONFIGS / name).read_text(encoding="utf-8"))
-
-
-def write_manifest(root: Path, rows: list[dict]) -> None:
-    with (root / "manifest.csv").open("w", newline="", encoding="utf-8") as handle:
-        writer = csv.DictWriter(handle, final.COLUMNS)
-        writer.writeheader()
-        writer.writerows(rows)
-
-
-def read_rows(root: Path) -> list[dict]:
-    with (root / "manifest.csv").open(newline="", encoding="utf-8") as handle:
-        return list(csv.DictReader(handle))
-
-
-def make_root(base: Path) -> Path:
-    root = base / "fabrid-final" / "FabriD_final" / "FabriD_final"
-    rows, index = [], 0
-    for split, size in SIZES.items():
-        (root / split / "images").mkdir(parents=True)
-        (root / split / "labels").mkdir(parents=True)
-        for position in range(size):
-            source = "new" if position % 2 else "old"
-            name = f"{source}-{index}-Custom-_JPG.rf.{index:04x}.jpg"
-            lines = [] if position % 6 == 5 else [f"{position % 4} {SHAPES[0]}"]
-            if lines:
-                lines.append(f"{(position + 1) % 4} {SHAPES[1]}")
-            write_image(root / split / "images" / name, index)
-            label = root / split / "labels" / f"{Path(name).stem}.txt"
-            label.write_text("\n".join(lines), encoding="utf-8")
-            group = f"{source}{split}{position // 4}"
-            rows.append(dict(zip(final.COLUMNS, (name, source, split, group), strict=False)))
-            rows[-1].update(labels=len(lines), note="")
-            index += 1
-    data = {"path": ".", "train": "train/images", "val": "valid/images", "names": NAMES}
-    (root / "data.yaml").write_text(yaml.safe_dump(data), encoding="utf-8")
-    write_manifest(root, rows)
-    return root
-
-
-def expected(root: Path) -> dict:
-    rows = read_rows(root)
-    return {
-        "splits": {s: sum(r["split"] == s for r in rows) for s in SIZES},
-        "sources": {s: sum(r["source"] == s for r in rows) for s in final.SOURCES},
-        "clean": sum(r["labels"] == "0" for r in rows),
-    }
+from finaldata import (
+    ARMS,
+    CONFIGS,
+    NAMES,
+    SCORING,
+    all_arms,
+    arm_config,
+    evaluation_config,
+    flat_keys,
+    guesses,
+    load_yaml,
+    move,
+    prepare,
+    read_rows,
+    run_arm,
+    write_manifest,
+)
 
 
 @pytest.fixture
 def root(tmp_path, monkeypatch):
-    made = make_root(tmp_path / "input")
-    monkeypatch.setattr(final, "EXPECTED", expected(made))
-    monkeypatch.setenv("FABRID_INPUT", str(tmp_path / "input"))
-    monkeypatch.setenv("FABRID_REPO", str(tmp_path / "repo"))
-    monkeypatch.setenv("FABRID_RUNS", str(tmp_path / "runs"))
-    monkeypatch.setenv("FABRID_VIEWS", str(tmp_path / "views"))
-    monkeypatch.delenv("GITHUB_TOKEN", raising=False)
-    return made
-
-
-def move(root: Path, row: dict, target: str) -> None:
-    for kind, name in (("images", row["image"]), ("labels", f"{Path(row['image']).stem}.txt")):
-        (root / row["split"] / kind / name).rename(root / target / kind / name)
+    return prepare(tmp_path, monkeypatch)
 
 
 def test_class_names_map_to_repository_order(root):
@@ -210,55 +159,6 @@ def test_bootstrap_draws_groups_and_not_images(root):
     by_image = np.array(evaluate.draws(np.arange(len(test)), 500, 0, finalscore.STREAM))
     pair = np.flatnonzero(groups == groups[0])[:2]
     assert (by_image[:, pair[0]] != by_image[:, pair[1]]).any()
-
-
-def guesses(items, keep: int, count: int | None = None) -> list[dict]:
-    found = []
-    for position, item in enumerate(items):
-        if position % keep:
-            continue
-        instances, _ = evaluate.ground_truth(item, 32, 32)
-        for instance in instances[:count]:
-            top, bottom, left, right = instance.box
-            box = (left, top, right, bottom)
-            found.append(pilotarm.entry(item.name, instance.class_id, 0.9, box, instance.mask))
-    return found
-
-
-def arm_config(arm: str) -> dict:
-    return {"step": "final", "name": arm, "trainer": "yolo", "data": "fabrid-final"} | {
-        "model": arm,
-        "seed": 0,
-        "hours_limit": 1,
-        "publish": False,
-        **SCORING,
-    }
-
-
-def run_arm(arm: str, root: Path, monkeypatch, valid_keep: int, test_keep: int) -> Path:
-    items = {item.name: item for item in final.load(root)}
-
-    def predict(images):
-        assert all(image.polygons == [] for image in images)
-        full = [items[image.name] for image in images]
-        return guesses(full, valid_keep if full[0].split == "valid" else test_keep)
-
-    def trainer(config, given, deadline, run_dir):
-        weights = root.parent / f"{arm}.weights"
-        weights.write_bytes(arm.encode())
-        return finalarm.Trained(weights, predict, {"best_epoch": 3})
-
-    monkeypatch.setitem(finalarm.TRAINERS, "yolo", trainer)
-    finalarm.run(arm_config(arm))
-    return Path(finalarm.runio.repo_root()) / "results" / "final" / arm
-
-
-def flat_keys(value, prefix=""):
-    if isinstance(value, dict):
-        for key, inner in value.items():
-            yield from flat_keys(inner, f"{prefix}/{key}")
-    else:
-        yield prefix
 
 
 def test_training_job_scores_valid_only(root, monkeypatch, capsys):
@@ -442,17 +342,6 @@ def test_reference_comes_from_valid_scores():
         finalscore.choose_reference({"a": 0.2, "b": 0.1}, baselines)
 
 
-def evaluation_config(tmp_path: Path) -> dict:
-    roots = [str(tmp_path / "repo"), str(tmp_path / "runs")]
-    return {**load_yaml("final/evaluate.yaml"), "roots": roots, "resamples": 50}
-
-
-def all_arms(root: Path, monkeypatch) -> None:
-    quality = {"yolov8m_aug": (1, 3), "yolo11m": (4, 1), "fabrimssa_net": (2, 1)}
-    for arm in ARMS:
-        run_arm(arm, root, monkeypatch, *quality.get(arm, (3, 2)))
-
-
 def test_evaluation_refuses_a_missing_arm(root, tmp_path, monkeypatch):
     config = evaluation_config(tmp_path)
     all_arms(root, monkeypatch)
@@ -518,6 +407,8 @@ def test_evaluation_scores_the_test_once(root, tmp_path, monkeypatch):
         "comparisons.csv",
         "comparisons.json",
         "summary.md",
+        "false_alarm.csv",
+        "size.csv",
     }
     metrics = json.loads((run_dir / "metrics.json").read_text(encoding="utf-8"))
     reference = metrics["reference_baseline"]
@@ -574,3 +465,204 @@ def test_final_configs_keep_the_base_settings():
     assert evaluation["arms"] == list(ARMS) and evaluation["baselines"] == list(ARMS[:-1])
     assert evaluation["candidate"] == ARMS[-1]
     assert evaluation["resamples"] == 2000 and evaluation["seed"] == 0
+
+
+def read_outputs(run_dir: Path) -> dict[str, str]:
+    return {path.name: path.read_text(encoding="utf-8") for path in run_dir.iterdir()}
+
+
+def linked_config(tmp_path: Path, groups: list[str]) -> dict:
+    path = tmp_path / "linked.yaml"
+    path.write_text(yaml.safe_dump(groups), encoding="utf-8")
+    return {**evaluation_config(tmp_path), "linked": str(path)}
+
+
+def write_links(tmp_path: Path, rows: list[tuple[str, bool]]) -> None:
+    folder = tmp_path / "repo" / "results" / "final" / "audit"
+    folder.mkdir(parents=True, exist_ok=True)
+    with (folder / "group_links.csv").open("w", newline="", encoding="utf-8") as handle:
+        writer = csv.writer(handle)
+        writer.writerow(["group", "at_or_above_t"])
+        writer.writerows(rows)
+
+
+def stored_scorer(tmp_path: Path, arm: str) -> evaluate.Scorer:
+    scored, _ = evaluate.load_scored(tmp_path / "runs" / "final" / "evaluation" / arm)
+    return evaluate.Scorer(scored)
+
+
+def test_linked_group_is_removed_from_the_sensitivity_numbers_only(root, tmp_path, monkeypatch):
+    all_arms(root, monkeypatch)
+    plain_dir = finalscore.evaluate(linked_config(tmp_path, []))
+    plain = read_outputs(plain_dir)
+    plain_metrics = json.loads(plain["metrics.json"])
+    assert plain_metrics["sensitivity"]["linked_groups"] == []
+    assert finalscore.NO_LINKS in plain["summary.md"]
+    shutil.rmtree(plain_dir)
+    write_links(tmp_path, [("oldtest0", True), ("newtest0", False)])
+    linked_dir = finalscore.evaluate(linked_config(tmp_path, ["oldtest0"]))
+    linked = read_outputs(linked_dir)
+    assert set(linked) == set(plain)
+    for name in plain:
+        if name not in ("metrics.json", "summary.md", "config.yaml"):
+            assert linked[name] == plain[name], name
+    linked_metrics = json.loads(linked["metrics.json"])
+    for key in plain_metrics:
+        if key != "sensitivity":
+            assert linked_metrics[key] == plain_metrics[key], key
+    head = plain["summary.md"].split("\n## Sensitivity analysis")[0]
+    assert linked["summary.md"].startswith(head)
+    tail = plain["summary.md"].split("## Clean false alarm")[1]
+    assert linked["summary.md"].split("## Clean false alarm")[1] == tail
+    test = sorted(final.part(final.load(root), "test"), key=lambda item: item.name)
+    keep = np.array([item.group != "oldtest0" for item in test], dtype=float)
+    sensitivity = linked_metrics["sensitivity"]
+    assert sensitivity["linked_groups"] == ["oldtest0"]
+    assert sensitivity["removed_images"] == int((keep == 0).sum()) == 2
+    for arm in ARMS:
+        value = stored_scorer(tmp_path, arm).evaluate(keep)["ap50"]
+        assert sensitivity["arms"][arm]["value"] == evaluate.clean(value)
+    primary = sensitivity["primary"]
+    assert (primary["candidate_arm"], primary["baseline_arm"]) == ("fabrimssa_net", "yolov8m_aug")
+    first = stored_scorer(tmp_path, "yolov8m_aug").evaluate(keep)["ap50"]
+    second = stored_scorer(tmp_path, "fabrimssa_net").evaluate(keep)["ap50"]
+    assert primary["difference"] == evaluate.clean(second - first)
+    assert "Removed groups: oldtest0 (2 images)" in linked["summary.md"]
+
+
+def test_linked_list_is_checked(root, tmp_path):
+    groups = {"oldtest0", "newtest0", "oldtest1"}
+    path = tmp_path / "linked.yaml"
+    config = {"linked": str(path), "audit": "results/final/audit/group_links.csv"}
+    for content, message in (
+        ("oldtest0", "must hold a list"),
+        ("[oldtest0, oldtest0]", "twice"),
+        ("[oldvalid0]", "not test groups"),
+    ):
+        path.write_text(content, encoding="utf-8")
+        with pytest.raises(ValueError, match=message):
+            finalscore.read_linked(config, groups)
+    path.write_text("[newtest0]", encoding="utf-8")
+    with pytest.raises(SystemExit, match="does not exist"):
+        finalscore.read_linked(config, groups)
+    write_links(tmp_path, [("oldtest0", True), ("newtest0", False)])
+    with pytest.raises(ValueError, match="below T"):
+        finalscore.read_linked(config, groups)
+    path.write_text("[oldtest0]", encoding="utf-8")
+    assert finalscore.read_linked(config, groups) == ["oldtest0"]
+    path.write_text("[]", encoding="utf-8")
+    assert finalscore.read_linked(config, groups) == []
+    assert yaml.safe_load((CONFIGS / "final" / "linked.yaml").read_text(encoding="utf-8")) == []
+
+
+def test_main_outputs_are_computed_as_before(root, tmp_path, monkeypatch):
+    all_arms(root, monkeypatch)
+    run_dir = finalscore.evaluate(evaluation_config(tmp_path))
+    test = sorted(final.part(final.load(root), "test"), key=lambda item: item.name)
+    weights = evaluate.draws(final.groups_of(test), 50, 0, finalscore.STREAM)
+    scorers = {arm: {"mask": stored_scorer(tmp_path, arm)} for arm in ARMS}
+    comparisons = json.loads((run_dir / "comparisons.json").read_text(encoding="utf-8"))
+    for stored in comparisons["comparisons"]:
+        entry = {k: stored[k] for k in ("name", "role", "baseline", "candidate")}
+        assert finalscore.comparison(entry, scorers, weights) == stored
+    metrics = json.loads((run_dir / "metrics.json").read_text(encoding="utf-8"))
+    for arm in ARMS:
+        found = evaluate.bootstrap(scorers[arm]["mask"], weights)[0]["ap50"]
+        assert metrics["arms"][arm]["mask_ap50"]["mean"] == found
+    added = ("arms", "sensitivity", "false_alarm", "size")
+    header = {k: v for k, v in metrics.items() if k not in added}
+    assert header["rule"] == finalscore.RULE and header["endpoint"] == finalscore.ENDPOINT
+    text = finalscore.summary_text(header, metrics["arms"], comparisons["comparisons"])
+    assert (run_dir / "summary.md").read_text(encoding="utf-8").startswith(text)
+    assert finalscore.RULE == (
+        "A candidate counts as better than its baseline only if the lower end of the paired 95 "
+        "percent group-bootstrap interval of its test mask AP50 difference is above 0. Anything "
+        "else is reported as not shown."
+    )
+
+
+def test_false_alarm_rate_on_a_toy_set():
+    items = [SimpleNamespace(name=n) for n in ("a", "b", "c", "d")]
+    predictions = [
+        {"file_name": "a", "score": 0.6},
+        {"file_name": "a", "score": 0.1},
+        {"file_name": "b", "score": 0.35},
+        {"file_name": "d", "score": 0.8},
+    ]
+    top = finalmetrics.top_scores(items, predictions)
+    assert top.tolist() == [0.6, 0.35, -np.inf, 0.8]
+    clean = np.array([True, True, True, False])
+    ones = np.ones(4)
+    assert finalmetrics.alarm_rate(top, clean, 0.3, ones) == pytest.approx(2 / 3)
+    assert finalmetrics.alarm_rate(top, clean, 0.5, ones) == pytest.approx(1 / 3)
+    assert finalmetrics.alarm_rate(top, clean, 0.6, ones) == pytest.approx(1 / 3)
+    assert finalmetrics.alarm_rate(top, clean, 0.7, ones) == 0.0
+    weights = np.array([2.0, 0.0, 1.0, 5.0])
+    assert finalmetrics.alarm_rate(top, clean, 0.5, weights) == pytest.approx(2 / 3)
+    assert np.isnan(finalmetrics.alarm_rate(top, clean, 0.5, np.array([0, 0, 0, 3.0])))
+    rows = finalmetrics.false_alarm_rows("arm", top, clean, [0.3, 0.5, 0.7], [ones, weights])
+    assert [row[:4] for row in rows] == [["arm", 0.3, 3, 2], ["arm", 0.5, 3, 1], ["arm", 0.7, 3, 0]]
+    low, high = np.percentile([1 / 3, 2 / 3], [2.5, 97.5])
+    assert rows[1][4:] == [evaluate.clean(1 / 3), evaluate.clean(low), evaluate.clean(high)]
+
+
+def test_size_buckets_at_the_limits_after_the_rescale():
+    limits = [32, 96]
+
+    def buckets(pixels, height, width):
+        return finalmetrics.buckets_of(finalmetrics.scaled_area(pixels, height, width, 640), limits)
+
+    assert finalmetrics.scaled_area(4096, 960, 1280, 640) == 1024
+    assert buckets(4096, 960, 1280) == ["small", "medium"]
+    assert buckets(4092, 1280, 960) == ["small"]
+    assert buckets(4100, 960, 1280) == ["medium"]
+    assert buckets(36864, 960, 1280) == ["medium", "large"]
+    assert buckets(36868, 960, 1280) == ["large"]
+    assert finalmetrics.scaled_area(1024, 480, 640, 640) == 1024
+    assert buckets(1024, 480, 640) == ["small", "medium"]
+    assert buckets(9216, 640, 360) == ["medium", "large"]
+    assert buckets(1025, 640, 640) == ["medium"]
+    assert buckets(0, 640, 640) == ["small"]
+
+
+def test_size_ap_ignores_as_pycocotools_area_ranges_do():
+    sized = finalmetrics.Sized(
+        pred_image=np.array([0, 0, 0, 0]),
+        pred_class=np.array([0, 0, 0, 0]),
+        pred_score=np.array([0.9, 0.8, 0.7, 0.6]),
+        pred_order=np.array([0, 1, 2, 3]),
+        pred_tp=np.array([True, False, False, True]),
+        pred_area=np.array([520.0, 5000.0, 20000.0, 9300.0]),
+        pred_matched_area=np.array([500.0, np.nan, np.nan, 5000.0]),
+        gt_image=np.array([0, 0]),
+        gt_class=np.array([0, 0]),
+        gt_area=np.array([500.0, 5000.0]),
+    )
+    scorer = finalmetrics.SizeScorer(sized, [32, 96])
+    assert scorer.counts() == {"small": 1, "medium": 1, "large": 0}
+    values = scorer.evaluate(np.ones(1))
+    assert values["small"] == 1.0
+    assert values["medium"] == 0.5
+    assert np.isnan(values["large"])
+    assert np.isnan(values["small/hole"])
+    rows = finalmetrics.size_rows("arm", scorer, 1, [np.ones(1)])
+    assert [row[:3] for row in rows] == [
+        ["arm", "small", 1],
+        ["arm", "medium", 1],
+        ["arm", "large", 0],
+    ]
+    assert rows[2][3:] == [None, None, None]
+
+
+def test_size_matching_must_equal_the_main_matching(root):
+    test = sorted(final.part(final.load(root), "test"), key=lambda item: item.name)
+    predictions = guesses(test, 1)
+    predictions[0]["category_id"] = predictions[0]["category_id"] % 4 + 1
+    _, mask, _, _ = pilotarm.score(test, predictions, SCORING)
+    sized = finalmetrics.size_scored(test, predictions, {**SCORING, "size_side": 640})
+    finalmetrics.check_matching(sized, mask)
+    assert sized.pred_tp.sum() == mask.pred_tp.sum() < len(predictions)
+    assert len(sized.gt_area) == len(mask.gt_class)
+    broken = finalmetrics.Sized(**{**vars(sized), "pred_tp": ~sized.pred_tp})
+    with pytest.raises(AssertionError, match="differs from the main matching"):
+        finalmetrics.check_matching(broken, mask)

@@ -1,0 +1,13 @@
+step: final/seeds
+name: evaluation
+data: fabrid-final
+roots: [/kaggle/working/fabrid-benchmark, /kaggle/working/runs, /kaggle/input]
+evaluation: results/final/evaluation
+candidate: fabrimssa_net
+seeds: [1, 2]
+iou: 0.5
+tolerance_px: 2
+cldice_tol_px: 1
+resamples: 2000
+seed: 0
+publish: true

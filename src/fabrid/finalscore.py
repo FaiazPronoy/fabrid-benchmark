@@ -1,10 +1,12 @@
 import argparse
+import csv
 import json
 from pathlib import Path
 
 import numpy as np
+import yaml
 
-from fabrid import final, pilotarm, runio
+from fabrid import final, finalmetrics, pilotarm, runio
 from fabrid.evaluate import (
     SCORED_FILES,
     Scorer,
@@ -33,6 +35,12 @@ INTERVAL = (
     "Intervals are 95% cluster bootstraps over the test groups of manifest.csv, with the same "
     "resamples for every arm and every paired difference."
 )
+SENSITIVITY = (
+    "Sensitivity analysis: the test part with every linked group of configs/final/linked.yaml "
+    "removed, on the same resamples with the removed images given weight 0. It does not "
+    "replace the single endpoint or its verdict."
+)
+NO_LINKS = "configs/final/linked.yaml lists no linked group, so nothing is removed."
 REFERENCE = (
     "the baseline arm with the highest valid mask AP50, read from the training jobs' metrics.json "
     "before any test score was computed; the first listed arm wins a tie"
@@ -84,6 +92,29 @@ def load_arm(arm: str, outputs: dict, valid_names: list[str], manifest_sha: str)
     return stored
 
 
+def read_linked(config: dict, test_groups: set[str]) -> list[str]:
+    path = runio.repo_root() / config["linked"]
+    listed = yaml.safe_load(path.read_text(encoding="utf-8"))
+    if not isinstance(listed, list) or not all(isinstance(g, str) for g in listed):
+        raise ValueError(f"{path} must hold a list of test group names")
+    if len(set(listed)) != len(listed):
+        raise ValueError(f"{path} names a group twice")
+    unknown = sorted(set(listed) - test_groups)
+    if unknown:
+        raise ValueError(f"{path} names groups that are not test groups: {unknown}")
+    if not listed:
+        return []
+    links = runio.repo_root() / config["audit"]
+    if not links.is_file():
+        raise SystemExit(f"{path} lists linked groups but {links} does not exist")
+    with links.open(newline="", encoding="utf-8") as handle:
+        above = {row["group"] for row in csv.DictReader(handle) if row["at_or_above_t"] == "True"}
+    below = sorted(set(listed) - above)
+    if below:
+        raise ValueError(f"linked groups whose highest score is below T in {links}: {below}")
+    return sorted(listed)
+
+
 def choose_reference(valid_scores: dict, baselines) -> str:
     absent = [arm for arm in baselines if valid_scores.get(arm) is None]
     if absent:
@@ -99,8 +130,16 @@ def score_test(arm: str, path: Path, test, config: dict) -> dict:
     (store / "box").mkdir(parents=True, exist_ok=True)
     save_scored(store, mask, names)
     save_scored(store / "box", box, names)
+    sized = finalmetrics.size_scored(test, predictions, config)
+    finalmetrics.check_matching(sized, mask)
     print(f"{arm}: matched {len(predictions)} predictions on {len(names)} test images")
-    return {"mask": Scorer(mask), "box": Scorer(box), "dropped": dropped}
+    return {
+        "mask": Scorer(mask),
+        "box": Scorer(box),
+        "dropped": dropped,
+        "size": finalmetrics.SizeScorer(sized, config["size_limits"]),
+        "top": finalmetrics.top_scores(test, predictions),
+    }
 
 
 def pass_verdict(low) -> str:
@@ -187,7 +226,51 @@ def summary_text(header: dict, metrics: dict, comparisons: list[dict]) -> str:
     return "\n".join(lines) + "\n"
 
 
-def write_outputs(config, header, metrics, per_class, per_source, comparisons) -> Path:
+def extra_text(extra: dict) -> str:
+    sensitivity = extra["sensitivity"]
+    lines = ["", "## Sensitivity analysis", "", SENSITIVITY, ""]
+    if not sensitivity["linked_groups"]:
+        lines.append(NO_LINKS)
+    else:
+        lines += [
+            f"Removed groups: {', '.join(sensitivity['linked_groups'])} "
+            f"({sensitivity['removed_images']} images).",
+            "",
+            "| arm | test mask AP50 without linked groups |",
+            "|---|---|",
+        ]
+        for arm, item in sensitivity["arms"].items():
+            lines.append(f"| {arm} | {show(item['value'], item['low'], item['high'])} |")
+        pair = sensitivity["primary"]
+        lines += [
+            "",
+            f"Primary comparison without linked groups, {pair['candidate_arm']} minus "
+            f"{pair['baseline_arm']}: {show(pair['difference'], pair['low'], pair['high'])}.",
+        ]
+    lines += [
+        "",
+        "## Clean false alarm rate (descriptive)",
+        "",
+        "Share of clean test images with at least one detection at or above the score.",
+        "",
+        "| arm | score | clean images | with a detection | rate |",
+        "|---|---|---|---|---|",
+    ]
+    for arm, score, images, flagged, value, low, high in extra["false_alarm"]:
+        lines.append(f"| {arm} | {score} | {images} | {flagged} | {show(value, low, high)} |")
+    lines += [
+        "",
+        "## Mask AP50 by object size (descriptive)",
+        "",
+        "| arm | size | ground truth instances | mask AP50 |",
+        "|---|---|---|---|",
+    ]
+    for arm, bucket, count, value, low, high in extra["size"]:
+        lines.append(f"| {arm} | {bucket} | {count} | {show(value, low, high)} |")
+    return "\n".join(lines) + "\n"
+
+
+def write_outputs(config, header, metrics, per_class, per_source, comparisons, extra) -> Path:
     run_dir = runio.start_run(config["step"], config["name"], config)
     write_csv(
         run_dir / "per_class.csv",
@@ -209,10 +292,21 @@ def write_outputs(config, header, metrics, per_class, per_source, comparisons) -
     (run_dir / "comparisons.json").write_text(
         json.dumps({**header, "comparisons": comparisons}, indent=2), encoding="utf-8"
     )
-    text = summary_text(header, metrics, comparisons)
+    write_csv(
+        run_dir / "false_alarm.csv",
+        ["arm", "score", "clean_images", "with_detection", "rate", "low", "high"],
+        extra["false_alarm"],
+    )
+    write_csv(
+        run_dir / "size.csv",
+        ["arm", "size", "gt", "mask_ap50", "mask_low", "mask_high"],
+        extra["size"],
+    )
+    text = summary_text(header, metrics, comparisons) + extra_text(extra)
     (run_dir / "summary.md").write_text(text, encoding="utf-8")
+    secondary = {key: extra[key] for key in ("sensitivity", "false_alarm", "size")}
     (run_dir / "metrics.json").write_text(
-        json.dumps({**header, "arms": metrics}, indent=2), encoding="utf-8"
+        json.dumps({**header, "arms": metrics, **secondary}, indent=2), encoding="utf-8"
     )
     print(text)
     print(f"wrote {run_dir}")
@@ -227,6 +321,8 @@ def evaluate(config: dict) -> Path:
     root = final.find_root(config["data"])
     items = final.load(root)
     final.report(root, items)
+    linked = read_linked(config, {item.group for item in final.part(items, TEST)})
+    print(f"linked test groups for the sensitivity analysis: {linked or 'none'}")
     valid_names = sorted(item.name for item in final.part(items, VALID))
     manifest_sha = sha256_of(root / "manifest.csv")
     stored = {arm: load_arm(arm, found[arm], valid_names, manifest_sha) for arm in config["arms"]}
@@ -269,7 +365,41 @@ def evaluate(config: dict) -> Path:
             "rule": REFERENCE,
         },
     }
-    return write_outputs(config, header, metrics, per_class, per_source, comparisons)
+    extra = secondary(config, test, scorers, weights, linked, comparisons[0])
+    return write_outputs(config, header, metrics, per_class, per_source, comparisons, extra)
+
+
+def secondary(config: dict, test, scorers: dict, weights, linked: list[str], primary) -> dict:
+    groups = final.groups_of(test)
+    keep = (~np.isin(groups, linked)).astype(float)
+    clean_images = np.array([not item.polygons for item in test])
+    sensitivity = {"label": SENSITIVITY, "linked_groups": linked}
+    sensitivity["removed_images"] = int((keep == 0).sum())
+    if linked:
+        sensitivity["arms"] = {
+            arm: finalmetrics.restricted(scorers[arm]["mask"], keep, weights)
+            for arm in config["arms"]
+        }
+        pair = finalmetrics.restricted_pair(
+            scorers[primary["baseline"]]["mask"],
+            scorers[primary["candidate"]]["mask"],
+            keep,
+            weights,
+        )
+        sensitivity["primary"] = {
+            "candidate_arm": primary["candidate"],
+            "baseline_arm": primary["baseline"],
+            **pair,
+        }
+    else:
+        sensitivity["note"] = NO_LINKS
+    false_alarm, size = [], []
+    for arm in config["arms"]:
+        false_alarm += finalmetrics.false_alarm_rows(
+            arm, scorers[arm]["top"], clean_images, config["false_alarm_scores"], weights
+        )
+        size += finalmetrics.size_rows(arm, scorers[arm]["size"], len(test), weights)
+    return {"sensitivity": sensitivity, "false_alarm": false_alarm, "size": size}
 
 
 def main() -> None:

@@ -92,16 +92,16 @@ def write_cache(path: Path, cache: dict[str, np.ndarray], key: str) -> None:
     partial.replace(path)
 
 
-def cache_paths(run_dir: Path) -> list[Path]:
+def cache_paths(run_dir: Path, step: str = "audit", name: str = "similarity") -> list[Path]:
     paths = [run_dir / CACHE_NAME]
     if INPUT_ROOT.is_dir():
-        paths += sorted(INPUT_ROOT.glob(f"**/audit/similarity/{CACHE_NAME}"))
+        paths += sorted(INPUT_ROOT.glob(f"**/{step}/{name}/{CACHE_NAME}"))
     return paths
 
 
 def embed(records, config: dict, run_dir: Path, start: float) -> np.ndarray | None:
     key = cache_key(config)
-    cache = read_caches(cache_paths(run_dir), key)
+    cache = read_caches(cache_paths(run_dir, config["step"], config["name"]), key)
     todo = [r for r in records if r.name not in cache]
     if todo:
         import timm
@@ -242,7 +242,9 @@ def size_rows(records, sessions: dict[str, int], split: dict[str, str]) -> list[
     return rows
 
 
-def contact_sheets(pairs, by_name: dict, out_dir: Path, per_sheet: int = 10, thumb: int = 192):
+def contact_sheets(
+    pairs, by_name: dict, out_dir: Path, per_sheet: int = 10, thumb: int = 192, word="sessions"
+):
     out_dir.mkdir(parents=True, exist_ok=True)
     row_height = thumb + 20
     written = []
@@ -256,7 +258,7 @@ def contact_sheets(pairs, by_name: dict, out_dir: Path, per_sheet: int = 10, thu
                 with Image.open(by_name[name].path) as image:
                     small = image.convert("RGB").resize((thumb, thumb), Image.Resampling.BILINEAR)
                 sheet.paste(small, (column * (thumb + 8), top))
-            label = f"{start + row + 1}. cos {value:.4f}  sessions {session_a} and {session_b}"
+            label = f"{start + row + 1}. cos {value:.4f}  {word} {session_a} and {session_b}"
             draw.text((4, top + thumb + 4), label, fill="black")
         path = out_dir / f"pairs_{start // per_sheet + 1:02d}.jpg"
         sheet.save(path, quality=85)

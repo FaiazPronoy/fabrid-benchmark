@@ -31,6 +31,14 @@ writes small citable results with their exact config to `results/`. Data is read
    one zip so the folders are kept), share it with the evaluating account, and add it to
    `final_evaluate` in place of the arm notebooks. Do not open or edit the files: each one is
    checked against the hash in `results/final/<arm>/metrics.json`.
+   Before `final_evaluate`, run `final_audit` (`protocol/finalaudit.md`) with `fabrid-final`, look
+   at its contact sheets, and commit the confirmed linked test groups to `configs/final/linked.yaml`.
+   After `final_evaluate`, the seed repeats (`protocol/seeds.md`): `final_seed_candidate_1`,
+   `final_seed_candidate_2`, `final_seed_reference_1` and `final_seed_reference_2` with
+   `fabrid-final`, then `final_seeds_evaluate` with `fabrid-final`, the seed 0 predictions as for
+   `final_evaluate` (`fabrid-final-preds`) and the seed predictions in a private dataset
+   `fabrid-final-seed-preds` laid out as `final/seeds/<arm>_seed<k>/test_predictions.json`, built
+   the same way from `runs/final/seeds/<arm>_seed<k>/test_predictions.json` of each seed notebook.
 
 On Kaggle, import the notebook of the job from `kaggle/notebooks/` (one per row of
 `kaggle/jobs.csv`, rebuilt with `python kaggle/notebooks.py`), attach the dataset, and add the
